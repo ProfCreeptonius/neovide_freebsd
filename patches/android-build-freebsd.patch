@@ -1,0 +1,15 @@
+diff --git a/src/env_paths/find_android_sdk.rs b/src/env_paths/find_android_sdk.rs
+index 67d1edf..9705f17 100644
+--- a/src/env_paths/find_android_sdk.rs
++++ b/src/env_paths/find_android_sdk.rs
+@@ -32,7 +32,9 @@ pub fn find_android_sdk() -> Option<PathBuf> {
+ 
+ // When building on an Android host, there is no need to locate
+ // SDK files; we can just use env vars to point to local native files.
+-#[cfg(target_os = "android")]
++// On other OSes like FreeBSD, no default Android SDK location is known;
++// `ANDROID_HOME` / `ANDROID_SDK_ROOT` can still point to an SDK.
++#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+ pub fn find_android_sdk() -> Option<PathBuf> {
+     None
+ }

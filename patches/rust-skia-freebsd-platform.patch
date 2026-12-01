@@ -1,0 +1,75 @@
+diff --git a/skia-bindings/build_support/platform.rs b/skia-bindings/build_support/platform.rs
+index 435c9d7..d39b9c6 100644
+--- a/skia-bindings/build_support/platform.rs
++++ b/skia-bindings/build_support/platform.rs
+@@ -14,6 +14,7 @@ pub mod alpine;
+ pub mod android;
+ mod apple;
+ pub mod emscripten;
++mod freebsd;
+ mod generic;
+ pub mod ios;
+ pub mod linux;
+@@ -114,6 +115,7 @@ fn details(target: &Target) -> &dyn PlatformDetails {
+         (_, "unknown", "linux", Some("ohos")) => &ohos::OpenHarmony,
+         (_, "unknown", "linux", Some("musl")) => &alpine::Musl,
+         (_, _, "linux", _) => &linux::Linux,
++        (_, _, "freebsd", _) => &freebsd::FreeBSD,
+         _ => &generic::Generic,
+     }
+ }
+diff --git a/skia-bindings/build_support/platform/freebsd.rs b/skia-bindings/build_support/platform/freebsd.rs
+new file mode 100644
+index 0000000..556aa15
+--- /dev/null
++++ b/skia-bindings/build_support/platform/freebsd.rs
+@@ -0,0 +1,49 @@
++/*
++ * Added by maki (ProfCreeptonius on github) for FreeBSD support. Will likely
++ * work on other BSDs. Who knows.
++ */
++
++use super::{linux, prelude::*};
++
++pub struct FreeBSD;
++
++const LOCALBASE: &str = "/usr/local";
++
++fn get_cflags() -> Vec<String> {
++    // So the trick here is to include the system include's after the includes
++    // which skia ships itself, so we don't override them.
++    vec!["-idirafter".to_owned(), format!("{LOCALBASE}/include")]
++}
++impl PlatformDetails for FreeBSD {
++    fn uses_freetype(&self) -> bool {
++        true
++    }
++
++    fn gn_args(&self, _config: &BuildConfiguration, builder: &mut GnArgsBuilder) {
++        // Pretend we're linux, otherwise gn misbehaves. This way it selects the
++        // same setup as on linux, which works on FreeBSD.
++        builder.target_os_and_default_cpu("linux");
++        builder.cflags(get_cflags());
++        builder.arg(
++            "extra_ldflags",
++            format!("[{}]", quote(&format!("-L{LOCALBASE}/lib"))),
++        );
++    }
++    fn bindgen_args(&self, _target: &Target, builder: &mut BindgenArgsBuilder) {
++        builder.args(get_cflags());
++    }
++    fn link_libraries(&self, features: &Features) -> Vec<String> {
++        // Tell cargo to search for native libs in the proper location on FreeBSD
++        println!("cargo:rustc-link-search=native={LOCALBASE}/lib");
++        // Yoink the link libraries from the linux build, because they're the
++        // same, just replace libstdc++ with libc++, which is the C++ stdlib
++        // used on FreeBSD.
++        let mut libs = linux::link_libraries(features);
++        if let Some(stdlib_pos) = libs.iter().position(|l| l == "stdc++") {
++            libs[stdlib_pos] = "c++".to_owned();
++        } else {
++            libs.push("c++".to_owned());
++        }
++        libs
++    }
++}
